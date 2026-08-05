@@ -54,6 +54,15 @@ externas**:
 
 3. Por cada mutante: escribe el archivo mutado, corre la suite, restaura el
    original (siempre, incluso si lo interrumpes: limpieza en `finally`).
+   Cada corrida de la suite fuerza `PYTHONDONTWRITEBYTECODE=1` y borra
+   `__pycache__` del fichero mutado antes de empezar — sin esto, el caché de
+   bytecode de CPython puede sobrevivir entre dos mutantes sucesivos cuando
+   la resolución de mtime del filesystem es más gruesa que el tiempo entre
+   dos escrituras del bucle, dando un falso negativo (mutante marcado
+   sobreviviente cuando el test sí lo detectaría). Visto de verdad en un
+   sandbox de CI (18/44 mutantes detectados frente a 3/44 con el caché
+   habilitado) — ver el docstring de `run_tests()`/`clear_pycache()` en
+   `tools/mutate.py`.
 4. Reporta `total`, `killed`, `survived`, `score` y la lista de
    sobrevivientes (`archivo:línea` + mutación). Sale != 0 si `score` está por
    debajo del umbral.

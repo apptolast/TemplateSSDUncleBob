@@ -23,9 +23,12 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
+import shutil
 import subprocess
 import sys
 import tokenize
+from pathlib import Path
 
 # Salida UTF-8 en cualquier plataforma: Windows usa cp1252 por defecto y
 # rompería con los caracteres de dibujo (─). Best-effort, no falla si el
@@ -145,10 +148,45 @@ def compiles(source: str, path: str) -> bool:
 
 
 def run_tests() -> bool:
-    """Devuelve True si la suite pasa (returncode 0)."""
+    """Devuelve True si la suite pasa (returncode 0).
+
+    `PYTHONDONTWRITEBYTECODE=1`: cada iteración del bucle de mutación en
+    `main()` reescribe el fichero mutado en milisegundos y vuelve a invocar
+    esta función en un subproceso nuevo. Si ese subproceso escribe
+    `__pycache__/*.pyc`, el chequeo de validez de ese caché (mtime del
+    fuente) puede no distinguir dos mutantes sucesivos en un filesystem cuya
+    resolución de mtime sea más gruesa que el tiempo entre dos escrituras —
+    el subproceso cargaría bytecode de un mutante anterior en vez del que
+    `main()` acaba de escribir, dando un falso negativo (mutante marcado
+    SOBREVIVE cuando en realidad el test sí lo habría detectado). Visto de
+    verdad, reproducido dos veces de forma idéntica, en una adaptación de
+    este mismo fichero corriendo en un sandbox similar (18/44 mutantes
+    detectados de verdad, 40.9%, frente a 3/44, 6.8%, con el caché
+    habilitado) — no reproducido en este ejemplo concreto con los tests
+    actuales de `tests/`, pero la clase de bug no depende del ejemplo, solo
+    de la resolución de mtime del filesystem donde se ejecute, así que la
+    protección se aplica aquí también en vez de esperar a que alguien la
+    sufra primero. `clear_pycache()` cubre el caso complementario: un
+    `.pyc` que ya existiera ANTES de empezar, que esta variable por sí sola
+    no invalida.
+    """
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run(TEST_CMD, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
+                            stderr=subprocess.DEVNULL, env=env)
     return result.returncode == 0
+
+
+def clear_pycache(target: str) -> None:
+    """Borra `__pycache__/` junto al fichero mutado antes de empezar.
+
+    Complementa (no sustituye) `PYTHONDONTWRITEBYTECODE=1` en `run_tests()`:
+    esa variable evita que se escriban cachés nuevos durante el bucle de
+    mutación, pero no invalida uno que ya existiera de una ejecución normal
+    previa de la suite.
+    """
+    cache_dir = Path(target).resolve().parent / "__pycache__"
+    if cache_dir.is_dir():
+        shutil.rmtree(cache_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -161,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     with open(args.path, "r", encoding="utf-8") as f:
         original = f.read()
     lines = original.splitlines(keepends=True)
+
+    clear_pycache(args.path)
 
     # Cordura: la suite debe estar VERDE antes de mutar.
     if not run_tests():
