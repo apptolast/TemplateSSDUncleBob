@@ -124,7 +124,7 @@ muerden).
 ├── .claude/agents/                           # 6 del pipeline + 3 de apoyo
 ├── feature_list.json · project-spec.md       # alcance y spec
 ├── features/ · progress/ · src/ · tests/     # contrato, estado y código
-├── examples/{python,node}-notes-cli/         # arneses completos de referencia
+├── examples/{python,node,go,rust}-notes-cli/ # arneses completos de referencia
 └── .github/
     ├── workflows/harness-ci.yml              # CI: init + mutación de los ejemplos
     ├── workflows/autonomous-evolve.yml       # bot diario de auto-mejora (solo PR)
